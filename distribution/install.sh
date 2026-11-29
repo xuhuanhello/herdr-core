@@ -11,6 +11,7 @@
 set -eu
 
 releases=${HERDR_RELEASES_URL:-https://releases.herdr.dev}
+releases=${releases%/}
 bin=${HC_INSTALL_DIR:-$HOME/.local/bin}
 
 say() { printf '%s\n' "$*"; }
@@ -39,8 +40,16 @@ sha256() {
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp" "$bin/herdr-core.staged"' EXIT
 
-manifest="$releases/core/latest.json"
-[ -n "${HC_VERSION:-}" ] && manifest="$releases/core/$HC_VERSION/manifest.json"
+case "$releases" in
+  */releases)
+    manifest="$releases/latest/download/manifest.json"
+    [ -n "${HC_VERSION:-}" ] && manifest="$releases/download/fork-v$HC_VERSION/manifest.json"
+    ;;
+  *)
+    manifest="$releases/core/latest.json"
+    [ -n "${HC_VERSION:-}" ] && manifest="$releases/core/$HC_VERSION/manifest.json"
+    ;;
+esac
 curl -fsSL "$manifest" -o "$tmp/manifest.json" || fail "cannot reach $manifest"
 # Read without jq: the manifest is flat enough for sed once spaces are gone.
 flat=$(tr -d '\n ' < "$tmp/manifest.json")

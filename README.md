@@ -9,9 +9,9 @@ Core draws nothing. Use it from your shell, an agent, or your own app.
 
 This fork builds Core for Apple Silicon and Windows x64. Download packages and
 SHA-256 checksums from [this fork's GitHub Releases](https://github.com/xuhuanhello/herdr-core/releases).
-The matching [desktop App fork](https://github.com/xuhuanhello/herdr-app) can
-install and verify Core for you. These builds report `+fork.xuhuanhello.N`
-and use this repository's Releases for `hc update`.
+The matching [desktop App fork](https://github.com/xuhuanhello/herdr-app) uses
+the standard Core installer. The installer and `hc update` read this fork's
+GitHub Releases using Core's Cargo version.
 
 ## Install
 

@@ -125,12 +125,21 @@ fn here() -> String {
 fn the_install_script_installs_and_then_updates_without_stopping_anything() {
     let mut s = Session::new();
     let r = Releases::new(&s, THIS, &[&here()]);
-    let bin = s.root.join("bin");
-    let install = |s: &Session| {
+    let github = format!("{}/releases", r.url);
+    for location in ["latest/download".into(), format!("download/fork-v{THIS}")] {
+        let dir = r.root.join("releases").join(location);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(r.root.join("core/latest.json"), dir.join("manifest.json")).unwrap();
+    }
+    let bin = s.root.join(".local/bin");
+    let install = |s: &Session, version: Option<&str>| {
         // A PATH without the hc this machine already has: else no `hc` link is added.
         let mut cmd = s.program("sh");
         cmd.arg(format!("{ROOT}/../../distribution/install.sh")).env("PATH", "/usr/bin:/bin");
-        let out = cmd.env("HERDR_RELEASES_URL", &r.url).env("HC_INSTALL_DIR", &bin).output().unwrap();
+        if let Some(version) = version {
+            cmd.env("HC_VERSION", version);
+        }
+        let out = cmd.env("HERDR_RELEASES_URL", &github).output().unwrap();
         assert!(
             out.status.success(),
             "{}{}",
@@ -139,8 +148,16 @@ fn the_install_script_installs_and_then_updates_without_stopping_anything() {
         );
         String::from_utf8(out.stdout).unwrap()
     };
-    assert!(install(&s).contains("installed"));
+    assert!(install(&s, None).contains("installed"));
     assert!(bin.join("herdr-core").is_file() && bin.join("hc").is_symlink());
+    let probe = s
+        .program("sh")
+        .env("PATH", "/usr/bin:/bin")
+        .args(["-c", "p=$(command -v herdr-core) || p=$HOME/.local/bin/herdr-core; exec \"$p\" --version"])
+        .output()
+        .unwrap();
+    assert!(probe.status.success(), "{probe:?}");
+    assert_eq!(String::from_utf8(probe.stdout).unwrap().trim(), format!("hc {THIS}"));
     if cfg!(target_os = "macos") {
         let bundle = s.root.join(".local/share/herdr-core/active/Herdr Core.app");
         assert!(bundle.join("Contents/Info.plist").is_file());
@@ -164,7 +181,7 @@ fn the_install_script_installs_and_then_updates_without_stopping_anything() {
     let holder_path = s.bin.canonicalize().unwrap();
     let status = s.json(&["server", "status"]);
     let pid = status["pid"].clone();
-    assert!(install(&s).contains("updated"), "again: an update");
+    assert!(install(&s, Some(THIS)).contains("updated"), "again: an update");
     assert_ne!(s.json(&["server", "status"])["pid"], pid, "the planned restart");
     s.json(&["send", &t, "still"]);
     wait_until("the terminal kept running", || text(&s, &t).contains("got-still"));
@@ -189,7 +206,7 @@ fn the_install_script_installs_and_then_updates_without_stopping_anything() {
         }
         let second = run(&s, &["sh", "-c", "while read l; do echo second-$l; done"]);
         let second_inode = std::fs::metadata(&s.bin).unwrap().ino();
-        assert!(install(&s).contains("updated"));
+        assert!(install(&s, None).contains("updated"));
         assert_eq!(s.bin.canonicalize().unwrap(), holder_path);
         assert_ne!(std::fs::metadata(&s.bin).unwrap().ino(), second_inode);
         // Further installs must retain both old holders, not just the last version.

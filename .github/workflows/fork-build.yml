@@ -42,17 +42,12 @@ jobs:
           cache-workspace-crates: true
           cache-bin: false
       - name: Build Core
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/herdr-core/Cargo.toml | head -1)
-          export HERDR_CORE_FORK_VERSION="$version+fork.xuhuanhello.$GITHUB_RUN_NUMBER"
-          cargo build --release --locked -p herdr-core
-          echo "HERDR_CORE_FORK_VERSION=$HERDR_CORE_FORK_VERSION" >> "$GITHUB_ENV"
+        run: cargo build --release --locked -p herdr-core
       - name: Pack macOS
         if: runner.os == 'macOS'
         run: |
           bin=target/release/herdr-core
           bundle='target/release/Herdr Core.app'
-          test "$("$bin" --version)" = "hc $HERDR_CORE_FORK_VERSION"
           sh scripts/mac-bundle "$bin" "$bundle"
           codesign --force --sign - "$bin"
           codesign --force --sign - "$bundle"
@@ -65,7 +60,6 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $bin = "target/release/herdr-core.exe"
-          if ((& $bin --version) -ne "hc $env:HERDR_CORE_FORK_VERSION") { throw "unexpected Core version" }
           $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($bin)).ToLower()
           foreach ($dll in "vcruntime140", "msvcp140", "api-ms-win-crt-") { if ($text.Contains($dll)) { throw "herdr-core.exe imports $dll" } }
           New-Item -ItemType Directory -Force stage/THIRD-PARTY-NOTICES, dist | Out-Null
@@ -77,7 +71,7 @@ jobs:
           if ($LASTEXITCODE) { throw "zip failed" }
       - name: Test release handling on validation branches
         if: github.ref_name != github.event.repository.default_branch
-        run: env -u HERDR_CORE_FORK_RELEASES -u HERDR_CORE_FORK_VERSION cargo test --release --locked -p herdr-core --lib -- cli::tests releases::tests
+        run: env -u HERDR_CORE_FORK_RELEASES cargo test --release --locked -p herdr-core --lib -- cli::tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: herdr-core-${{ matrix.target }}
