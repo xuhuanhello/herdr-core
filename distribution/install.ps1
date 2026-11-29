@@ -40,7 +40,11 @@ try {
   if ($zip) {
     Copy-Item $zip "$tmp\hc.zip"
   } else {
-    $manifest = if ($env:HC_VERSION) { "$releases/core/$($env:HC_VERSION)/manifest.json" } else { "$releases/core/latest.json" }
+    $manifest = if ($releases.EndsWith("/releases")) {
+        if ($env:HC_VERSION) { "$releases/download/fork-v$($env:HC_VERSION)/manifest.json" } else { "$releases/latest/download/manifest.json" }
+    } else {
+        if ($env:HC_VERSION) { "$releases/core/$($env:HC_VERSION)/manifest.json" } else { "$releases/core/latest.json" }
+    }
     curl.exe -fsSL $manifest -o "$tmp\manifest.json"
     if ($LASTEXITCODE) { Fail "cannot reach $manifest" }
     $m = Get-Content -Raw "$tmp\manifest.json" | ConvertFrom-Json

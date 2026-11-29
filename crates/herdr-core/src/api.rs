@@ -177,7 +177,7 @@ methods! { Ctx<'_>;
 }
 
 fn version() -> String {
-    crate::releases::VERSION.into()
+    env!("CARGO_PKG_VERSION").into()
 }
 
 fn resolve(core: &Core, address: &str) -> Result<u32, RpcError> {

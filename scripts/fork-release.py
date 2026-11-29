@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tomllib
 
 
 def gh(*args):
@@ -16,8 +17,11 @@ def publish():
     repo = os.environ["GITHUB_REPOSITORY"]
     commit = os.environ["GITHUB_SHA"]
     branch = os.environ["GITHUB_REF_NAME"]
-    build = int(os.environ["GITHUB_RUN_NUMBER"])
-    tag = f"fork-{build}"
+    with Path("crates/herdr-core/Cargo.toml").open("rb") as cargo:
+        version = tomllib.load(cargo)["package"]["version"]
+    tag = f"fork-v{version}"
+    repo_url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}"
+    releases_url = f"{repo_url}/releases"
     api = f"repos/{repo}"
 
     def branch_head():
@@ -29,13 +33,13 @@ def publish():
 
     releases = gh(
         "api", "--paginate", f"{api}/releases?per_page=100",
-        "--jq", '.[] | select(.tag_name | test("^fork-[1-9][0-9]*$")) | {tag_name, draft, target_commitish}',
+        "--jq", f'.[] | select(.tag_name == {json.dumps(tag)}) | {{draft, target_commitish}}',
     )
     records = [json.loads(line) for line in releases.splitlines()]
-    if any(not record["draft"] and int(record["tag_name"].removeprefix("fork-")) >= build for record in records):
-        print(f"Skipping {tag}: this or a newer build is already published.")
+    draft = next(iter(records), None)
+    if draft and not draft["draft"]:
+        print(f"Skipping {tag}: this version is already published.")
         return
-    draft = next((record for record in records if record["tag_name"] == tag), None)
     if draft and draft["target_commitish"] != commit:
         raise RuntimeError(f"Draft {tag} targets a different commit.")
 
@@ -46,7 +50,7 @@ def publish():
     }
     result = subprocess.check_output(
         [sys.executable, "scripts/manifest", str(dist)],
-        env={**os.environ, "HERDR_CORE_FORK_BUILD": str(build)},
+        env={**os.environ, "RELEASE_ARCHIVES_URL": f"{releases_url}/download/{tag}"},
     )
     manifest = json.loads(result)
     if set(manifest["targets"]) != set(archive_names):
@@ -56,14 +60,22 @@ def publish():
     sums.write_text("".join(f"{digest}  {path.name}\n" for path, digest in files.items()), encoding="ascii")
     document = dist / "manifest.json"
     document.write_bytes(result)
-    for path in (sums, document):
+    installers = {
+        "install.sh": ("${HERDR_RELEASES_URL:-https://releases.herdr.dev}", f"${{HERDR_RELEASES_URL:-{releases_url}}}"),
+        "install.ps1": ('else { "https://releases.herdr.dev" }', f'else {{ "{releases_url}" }}'),
+    }
+    for name, (upstream, fork) in installers.items():
+        script = (Path("distribution") / name).read_text(encoding="utf-8")
+        if upstream not in script:
+            raise RuntimeError(f"Could not set the release URL in {name}.")
+        (dist / name).write_text(script.replace(upstream, fork, 1), encoding="utf-8")
+    for path in (sums, document, *(dist / name for name in installers)):
         files[path] = hashlib.sha256(path.read_bytes()).hexdigest()
 
     if draft is None:
-        repo_url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}"
         print(gh(
             "release", "create", tag, "--repo", repo, "--target", commit, "--draft",
-            "--title", f"Herdr Core personal fork {manifest['version']}",
+            "--title", f"Herdr Core {version}",
             "--notes", (
                 f"Windows x64 and Apple Silicon Core from [`{commit[:7]}`]({repo_url}/commit/{commit}). "
                 f"[Build run]({repo_url}/actions/runs/{os.environ['GITHUB_RUN_ID']})"
