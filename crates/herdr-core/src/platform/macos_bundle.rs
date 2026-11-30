@@ -1,5 +1,5 @@
 //! The independently signed core bundle. Installation never downloads on startup.
-//! Crowr fork changes: recognize the configured release signing team.
+//! Personal fork changes: recognize the configured release signing team.
 
 use std::io;
 use std::path::{Path, PathBuf};

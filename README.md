@@ -1,13 +1,13 @@
-# Crowr Core
+# Herdr Core
 
 `hc` runs programs and coding agents in terminals that stay alive after you leave.
 Agents can start other agents, send them work, and hear back; you can attach to any terminal and take over.
 
-Use Core from your shell, an agent, or [the Crowr desktop app](https://github.com/xuhuanhello/herdr-app). Crowr Core is a personal fork of [herdrdev/herdr-core](https://github.com/herdrdev/herdr-core), distributed from [xuhuanhello/herdr-core](https://github.com/xuhuanhello/herdr-core).
+Use Core from your shell, an agent, or [the Herdr desktop fork](https://github.com/xuhuanhello/herdr-app). This repository is an unofficial personal fork of [herdrdev/herdr-core](https://github.com/herdrdev/herdr-core), maintained by `xuhuanhello`.
 
-## Install Crowr Core
+## Install from this fork
 
-[Crowr Core's GitHub Releases](https://github.com/xuhuanhello/herdr-core/releases) provide Apple Silicon and Windows x64 packages, installers and SHA-256 checksums. Crowr can run the same installer from its setup screen.
+[This fork's GitHub Releases](https://github.com/xuhuanhello/herdr-core/releases) provide Apple Silicon and Windows x64 packages, installers and SHA-256 checksums. The Herdr desktop fork can run the same installer from its setup screen.
 
 - On macOS, download the fork release's `install.sh`, then run `sh ./install.sh` from the download folder.
 - On Windows, download `install.ps1` and run `./install.ps1` from PowerShell in the download folder. Templates and quoted commands need `sh` on PATH, as provided by Git for Windows.
@@ -183,5 +183,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor setup and checks.
 
 ## Attribution and license
 
-Crowr Core is based on [Herdr Core](https://github.com/herdrdev/herdr-core) and the work of its contributors. The fork adds its own release source, package names for display and Developer ID configuration. See [Apache-2.0](LICENSE) and [third-party notices](crates/herdr-core/THIRD-PARTY-NOTICES). `hc --licenses` prints the included third-party licenses.
+This fork is based on [Herdr Core](https://github.com/herdrdev/herdr-core) and the work of its contributors. The fork adds its own release source and Developer ID configuration. See [Apache-2.0](LICENSE) and [third-party notices](crates/herdr-core/THIRD-PARTY-NOTICES). `hc --licenses` prints the included third-party licenses.
 After a dependency change, regenerate them with `just notices`.

@@ -75,10 +75,10 @@ def publish():
     if draft is None:
         print(gh(
             "release", "create", tag, "--repo", repo, "--target", commit, "--draft",
-            "--title", f"Crowr Core {version}",
+            "--title", f"Herdr Core {version}",
             "--notes", (
-                f"Crowr's build of herdr-core for Windows x64 and Apple Silicon from [`{commit[:7]}`]({repo_url}/commit/{commit}). "
-                "[Based on Herdr Core](https://github.com/herdrdev/herdr-core). "
+                f"Windows x64 and Apple Silicon Core from [`{commit[:7]}`]({repo_url}/commit/{commit}). "
+                "This is an unofficial build from the xuhuanhello fork of [Herdr Core](https://github.com/herdrdev/herdr-core). "
                 f"[Build run]({repo_url}/actions/runs/{os.environ['GITHUB_RUN_ID']})"
             ),
         ))

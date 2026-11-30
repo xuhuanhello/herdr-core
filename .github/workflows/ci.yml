@@ -1,4 +1,4 @@
-# Crowr fork changes: delegate fork builds to fork-build.yml.
+# Personal fork changes: delegate fork builds to fork-build.yml.
 # Every master push and PR: native Linux x86_64, macOS and Windows
 # clippy/tests, plus upgrade from the last release. Updates must keep terminals.
 #

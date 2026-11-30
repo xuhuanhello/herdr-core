@@ -16,5 +16,4 @@
 
 - The fork's default-branch release uses the five Apple credentials in [macOS signing](distribution/macos-signing.md) in the GitHub `release` environment. Restrict that environment to the default branch. Use the same signing team as the App fork and keep the identifier `dev.herdr.core` stable.
 - The macOS release notarizes both the bundle and the standalone executable before packing the archive. The first Developer ID release can require reauthorizing the bundle, and existing terminals keep their original holder during the transition.
-- Crowr Core uses a release-time `APPLE_TEAM_ID` variable to verify its own team. The installed bundle keeps the `Herdr Core.app` filename and its `herdr-core` entry point. Use the fork installer for the first signed transition and verify it over an older ad hoc install.
-- Read `macos-Info.plist` when Cargo runs the build script. A cached script with an embedded copy can link an old display name into the standalone executable. Verify the embedded section as well as the bundle's `Info.plist`.
+- Use the same `APPLE_TEAM_ID` in both release environments. The release uses the value to verify the signed Core bundle. Use the fork installer for the first signed transition and verify it over an older ad hoc install.

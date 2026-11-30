@@ -1,4 +1,4 @@
-# Crowr macOS release signing and notarization
+# Herdr fork macOS release signing and notarization
 
 This checklist is for the App and Core forks maintained by `xuhuanhello`.
 Both projects build with Cargo. Xcode supplies the signing certificate and
@@ -40,7 +40,7 @@ validation workflow uses temporary signatures. The release checks the certificat
 Team ID before submitting either package to Apple.
 
 The signature uses the stable identifier `dev.herdr.core`. The executable has
-a bound Info.plist naming **Crowr Core** and explaining privacy requests made
+a bound Info.plist naming **Herdr Core** and explaining privacy requests made
 by terminal programs. Existing Herdr.app grants do not transfer. Grants to
 ad-hoc builds may need to be granted again on the first Developer ID release.
 Keep the signing team and identifier stable across updates. This does not

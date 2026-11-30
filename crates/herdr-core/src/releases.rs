@@ -1,4 +1,4 @@
-//! Crowr fork changes: accept fork releases from GitHub.
+//! Personal fork changes: accept fork releases from GitHub.
 //! Released builds on releases.herdr.dev: the list (`core/latest.json`, or
 //! `core/<version>/manifest.json` for one version) and its checked
 //! downloads. curl, sha256sum/shasum (Windows: its own crypto) and tar do
