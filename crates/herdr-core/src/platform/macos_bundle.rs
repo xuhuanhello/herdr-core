@@ -12,8 +12,8 @@ const LSREGISTER: &str =
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
 fn signing_requirement(fork_team: Option<&str>) -> String {
-    let Some(team) = fork_team
-        .filter(|id| id.len() == 10 && id.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
+    let Some(team) =
+        fork_team.filter(|id| id.len() == 10 && id.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
     else {
         return REQUIREMENT.to_owned();
     };
