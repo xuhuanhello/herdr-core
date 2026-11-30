@@ -1,3 +1,4 @@
+//! Crowr fork changes: cover GitHub release manifests and installer paths.
 //! Releases: the install script, `hc update` from the release list, and hc
 //! on a machine of another OS or CPU, all against a fake releases site
 //! (python3's http.server) built from this very binary.

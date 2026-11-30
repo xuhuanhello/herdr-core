@@ -1,38 +1,25 @@
-# herdr-core (`hc`)
+# Crowr Core
 
 `hc` runs programs and coding agents in terminals that stay alive after you leave.
 Agents can start other agents, send them work, and hear back; you can attach to any terminal and take over.
 
-Core draws nothing. Use it from your shell, an agent, or your own app.
+Use Core from your shell, an agent, or [the Crowr desktop app](https://github.com/xuhuanhello/herdr-app). Crowr Core is a personal fork of [herdrdev/herdr-core](https://github.com/herdrdev/herdr-core), distributed from [xuhuanhello/herdr-core](https://github.com/xuhuanhello/herdr-core).
 
-## Personal fork
+## Install Crowr Core
 
-This fork builds Core for Apple Silicon and Windows x64. Download packages and
-SHA-256 checksums from [this fork's GitHub Releases](https://github.com/xuhuanhello/herdr-core/releases).
-The matching [desktop App fork](https://github.com/xuhuanhello/herdr-app) uses
-the standard Core installer. The installer and `hc update` read this fork's
-GitHub Releases using Core's Cargo version.
+[Crowr Core's GitHub Releases](https://github.com/xuhuanhello/herdr-core/releases) provide Apple Silicon and Windows x64 packages, installers and SHA-256 checksums. Crowr can run the same installer from its setup screen.
 
-## Install
+- On macOS, download the fork release's `install.sh`, then run `sh ./install.sh` from the download folder.
+- On Windows, download `install.ps1` and run `./install.ps1` from PowerShell in the download folder. Templates and quoted commands need `sh` on PATH, as provided by Git for Windows.
 
-The commands in this section install the upstream distribution.
+The executable is `herdr-core`, also available as `hc` when that command is free. The macOS SSH entry is `~/.local/bin/herdr-core`. Existing installations continue to use the same protocol, program names, configuration and session directories. See [Build from source](#build-from-source) or [upstream Herdr Core](https://github.com/herdrdev/herdr-core#install) for other targets.
 
-Linux and macOS:
+## Updating and migrating
 
-```sh
-curl -fsSL https://releases.herdr.dev/core/install.sh | sh
-```
+The fork installer and `hc update` check this fork's GitHub Releases. Updates use Core's Cargo version. Use the fork installer for the first switch to the fork's Developer ID signature. This lets the new Core verify and install its own bundle over the existing installation.
 
-Windows (PowerShell):
+Running terminals remain with their holder during the switch. macOS can ask for grants again for the first signed release. See [the Mac signing checklist](distribution/macos-signing.md).
 
-```powershell
-powershell -c "irm https://releases.herdr.dev/core/install.ps1 | iex"
-```
-
-Builds are available for Linux and macOS on x86_64 and aarch64, and Windows on x86_64.
-Linux builds are static. On Windows, templates and quoted shell commands need `sh` on PATH, such as Git for Windows provides.
-
-Run `hc update` to update. Running terminals keep running.
 Updates and `hc server restart` keep the environment the core started with;
 run `hc server restart --fresh` from a terminal outside Herdr to use that shell's
 environment without ending programs. Stopping and starting also takes a fresh one.
@@ -181,6 +168,8 @@ For agents, use `hc --skill`.
 You need Rust, Zig 0.16, and just. CI pins the Rust version in [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ```sh
+git clone --recurse-submodules https://github.com/xuhuanhello/herdr-core.git
+cd herdr-core
 git submodule update --init --depth 1
 cargo build --locked -p herdr-core
 just check
@@ -192,5 +181,7 @@ just check
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor setup and checks.
 
-License: [Apache-2.0](LICENSE). `hc --licenses` prints the included third-party licenses.
+## Attribution and license
+
+Crowr Core is based on [Herdr Core](https://github.com/herdrdev/herdr-core) and the work of its contributors. The fork adds its own release source, package names for display and Developer ID configuration. See [Apache-2.0](LICENSE) and [third-party notices](crates/herdr-core/THIRD-PARTY-NOTICES). `hc --licenses` prints the included third-party licenses.
 After a dependency change, regenerate them with `just notices`.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Crowr fork changes: support archive URLs based on the GitHub release tag.
 """The release manifest for the archives (.tar.gz, Windows .zip) in a folder (CI's publish step, and
 tests building a fake release):
 

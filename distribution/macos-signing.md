@@ -1,7 +1,31 @@
-# macOS release signing and notarization
+# Crowr macOS release signing and notarization
 
-In herdr-core's GitHub **release** environment, add these secrets with the
-**same values as herdr-app's release environment**:
+This checklist is for the App and Core forks maintained by `xuhuanhello`.
+Both projects build with Cargo. Xcode supplies the signing certificate and
+command-line tools used by the packaging workflows.
+
+## Prepare the Apple credentials
+
+1. In Xcode → Settings → Accounts, sign in to the Apple Developer team and
+   open **Manage Certificates**. Create or select a **Developer ID Application**
+   certificate. The Account Holder can also create it in [Apple Developer
+   Certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/).
+   In Keychain Access → My Certificates, export the certificate and its private
+   key as a password-protected `.p12`.
+2. In App Store Connect → Users and Access → Integrations → App Store Connect
+   API, generate a **Team** key for notarization. Record its Key ID and Issuer
+   ID, and download the `.p8` once. The Account Holder can request API access
+   from that page if required. See [Apple's team key guide](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/).
+3. Find the signing **Team ID** in Apple Developer account membership details.
+   The App and Core workflows require the same Team ID as the certificate.
+
+## Configure GitHub
+
+Use the `release` environment in [herdr-app](https://github.com/xuhuanhello/herdr-app/settings/environments)
+and [herdr-core](https://github.com/xuhuanhello/herdr-core/settings/environments).
+Restrict deployment branches to the repository's default branch. Set
+`APPLE_TEAM_ID` as an environment **variable** in both repositories.
+Add the same five environment **secrets** to both:
 
 - `APPLE_CERTIFICATE_P12`: base64-encoded Developer ID Application certificate
   exported as a `.p12`, including its private key.
@@ -10,12 +34,13 @@ In herdr-core's GitHub **release** environment, add these secrets with the
 - `APPLE_API_KEY_ID`: that API key's ID.
 - `APPLE_API_ISSUER`: that API key's issuer ID.
 
-Tag pushes require all five secrets. Both macOS architectures are signed with
-hardened runtime and notarized before packaging; rejection fails the release.
-Manual/untagged release builds use ad-hoc signing without production credentials.
+Keep the original private files outside the repository. A fork workflow on a
+default-branch push signs and notarizes the Apple Silicon packages. The
+validation workflow uses temporary signatures. The release checks the certificate
+Team ID before submitting either package to Apple.
 
 The signature uses the stable identifier `dev.herdr.core`. The executable has
-a bound Info.plist naming **Herdr Core** and explaining privacy requests made
+a bound Info.plist naming **Crowr Core** and explaining privacy requests made
 by terminal programs. Existing Herdr.app grants do not transfer. Grants to
 ad-hoc builds may need to be granted again on the first Developer ID release.
 Keep the signing team and identifier stable across updates. This does not
@@ -57,9 +82,17 @@ if privacy access is broken. Updates never kill them automatically.
 
 ## Verification
 
-The tag release is the Developer ID/notarization check. If signing,
-notarization or Gatekeeper assessment fails, the build fails and nothing
-publishes. No separate manual workflow receives Apple credentials.
+1. Use validation builds from both PRs to check package layout and compatibility.
+2. After the release environments are configured, publish Core first with a
+   new Cargo version. The Core Release tag is `fork-v<version>`, and an
+   already published version keeps its original files.
+3. Download the first signed Core release and run its installer. That installer
+   invokes the candidate Core with the new signing requirement, so the
+   migration can continue from an earlier temporary signature. Test a fresh
+   install and an upgrade in scratch directories before using a real session.
+4. Publish the App after the Core Release is ready. Verify the public DMG,
+   its notarization ticket and the updater archive, then take the user through
+   the first install and permissions check.
 
 For native scratch checks, `tests/macos.rs` verifies launchd isolation and the
 embedded identity. Compile `crates/herdr-core/tests/macos-dyld.c` with `cc`
