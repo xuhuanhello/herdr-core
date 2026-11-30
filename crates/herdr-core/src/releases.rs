@@ -40,7 +40,7 @@ fn manifest_url(base: &str, version: Option<&str>) -> String {
 }
 
 fn unavailable(why: String) -> RpcError {
-    RpcError::new("unavailable", why, &format!("check your connection and the release source at {}", base()))
+    RpcError::new("unavailable", why, format!("check your connection and the release source at {}", base()))
 }
 
 fn curl(url: &str, to: &Path) -> Result<(), RpcError> {
