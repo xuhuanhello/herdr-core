@@ -11,3 +11,8 @@
 
 - The fork uses Cargo's version in the executable, protocol and manifest. GitHub's latest release and the `fork-v<version>` tag serve the standard release data.
 - The release includes Core's usual installers with this fork's default address. The standard CLI and state layout let SSH clients find this Core and let new builds take over existing sessions.
+
+## Mac release signing
+
+- The fork's default-branch release uses the five Apple credentials in [macOS signing](distribution/macos-signing.md) in the GitHub `release` environment. Restrict that environment to the default branch. Use the same signing team as the App fork and keep the identifier `dev.herdr.core` stable.
+- The macOS release notarizes both the bundle and the standalone executable before packing the archive. The first Developer ID release can require reauthorizing the bundle, and existing terminals keep their original holder during the transition.
