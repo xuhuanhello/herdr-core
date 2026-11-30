@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - { target: windows-x86_64, runner: windows-2022 }
-          - { target: macos-aarch64, runner: macos-26 }
+          - { target: macos-aarch64, runner: macos-15 }
     runs-on: ${{ matrix.runner }}
     environment: ${{ matrix.target == 'macos-aarch64' && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && 'release' || 'build' }}
     timeout-minutes: ${{ matrix.target == 'macos-aarch64' && 75 || 45 }}
