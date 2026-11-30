@@ -1,5 +1,10 @@
 # herdr-core changelog
 
+## [0.1.23] - 2026-11-30
+
+### New
+- macOS builds from this fork are signed with Developer ID and notarized by Apple. Use the fork installer for the first signed upgrade. (xuhuanhello/herdr-core#3)
+
 ## [0.1.22] - 2026-11-22
 
 ### New

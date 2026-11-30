@@ -1,3 +1,4 @@
+//! Personal fork changes: accept fork releases from GitHub.
 //! Released builds on releases.herdr.dev: the list (`core/latest.json`, or
 //! `core/<version>/manifest.json` for one version) and its checked
 //! downloads. curl, sha256sum/shasum (Windows: its own crypto) and tar do
@@ -39,7 +40,7 @@ fn manifest_url(base: &str, version: Option<&str>) -> String {
 }
 
 fn unavailable(why: String) -> RpcError {
-    RpcError::new("unavailable", why, &format!("check your connection and the release source at {}", base()))
+    RpcError::new("unavailable", why, format!("check your connection and the release source at {}", base()))
 }
 
 fn curl(url: &str, to: &Path) -> Result<(), RpcError> {

@@ -1,3 +1,4 @@
+//! Personal fork changes: preserve bundled installs and support the fork release source.
 //! What differs between Unix (Linux, macOS) and Windows, behind one small
 //! surface: connections, terminals, process trees, the console, files.
 //! Everything above it is shared.

@@ -82,6 +82,8 @@ State is not encrypted by core. Removing state is destructive, not a way to stop
 
 ## Updates and signing
 
+<!-- Personal fork changes: document the fork's release source and macOS signing identity. -->
+
 ```sh
 hc update
 hc update --version 0.1.5
@@ -92,20 +94,18 @@ Updates restart the core while holders keep the terminals running.
 An update may also restart an older running core when the installed binary is already current.
 
 Release installers and updates download a manifest and check the archive's SHA-256 against it.
-The default release service is HTTPS at releases.herdr.dev.
+Packaged Core builds from this fork use GitHub Releases over HTTPS. Upstream Herdr Core uses releases.herdr.dev.
 This trusts the release service and HTTPS; a checksum is not an independently signed release manifest.
 The manifest is not verified with a separate signing key.
 
-Windows release signing is conditional in the release workflow.
-When the signing profile is configured, the workflow signs and verifies the executable with Azure Artifact Signing.
-If the profile is unset, it publishes unsigned builds. Windows may block those builds.
-Do not assume every downloaded build is signed.
+The fork's Windows release workflow publishes unsigned builds. Windows may block those builds.
 
 `hc update --from /path/to/herdr-core` installs a local build instead of downloading one.
 Only use a build you trust. The updater's compatibility checks are not a review of its code.
 
 On macOS, a release that ships `Herdr Core.app` installs as that bundle when hc is installed under your home folder and not as root.
-With the default release service, the installer and `hc update` refuse the bundle unless `codesign` finds it signed by Herdr's Apple team (`2W9652Q7QR`) with identifier `dev.herdr.core`.
+For signed bundles, the installer and `hc update` require identifier `dev.herdr.core` with Herdr's Apple team (`2W9652Q7QR`) or the Developer ID team compiled into the fork release.
 Once hc runs from the bundle, an update will not replace it with a bare executable.
 As root or outside your home folder, they install the plain `herdr-core` executable, checked only by its SHA-256.
 With another `HERDR_RELEASES_URL`, or `hc update --from` a bundle, an ad-hoc signature with that identifier is enough, so that service or file is trusted as it is.
+The fork release source also accepts legacy fork packages with that ad-hoc signature.

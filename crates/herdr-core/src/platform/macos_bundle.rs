@@ -1,4 +1,5 @@
 //! The independently signed core bundle. Installation never downloads on startup.
+//! Personal fork changes: recognize the configured release signing team.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,18 @@ const REQUIREMENT: &str =
     "=identifier \"dev.herdr.core\" and anchor apple generic and certificate leaf[subject.OU] = \"2W9652Q7QR\"";
 const LSREGISTER: &str =
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+
+fn signing_requirement(fork_team: Option<&str>) -> String {
+    let Some(team) =
+        fork_team.filter(|id| id.len() == 10 && id.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
+    else {
+        return REQUIREMENT.to_owned();
+    };
+    let upstream = REQUIREMENT.trim_start_matches('=');
+    format!(
+        "=({upstream}) or (identifier \"dev.herdr.core\" and anchor apple generic and certificate leaf[subject.OU] = \"{team}\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists)"
+    )
+}
 
 fn bundle(exe: &Path) -> Option<&Path> {
     let root = exe.parent()?.parent()?.parent()?;
@@ -31,17 +44,17 @@ pub fn verify(path: &Path, local: bool) -> io::Result<()> {
             &["--verify".as_ref(), "--strict".as_ref(), "-R".as_ref(), requirement.as_ref(), path.as_os_str()],
         )
     };
-    if verify(REQUIREMENT).is_ok() {
+    if verify(&signing_requirement(option_env!("HERDR_CORE_FORK_TEAM_ID"))).is_ok() {
         return Ok(());
     }
-    // Explicit local builds can be ad-hoc, but another team's signature is never ours.
+    // Explicit local builds may use the standard identifier with an ad hoc signature.
     if local {
         let out = Command::new("/usr/bin/codesign").arg("-dv").arg(path).output()?;
         if String::from_utf8_lossy(&out.stderr).lines().any(|line| line == "Signature=adhoc") {
             return verify("=identifier \"dev.herdr.core\"");
         }
     }
-    Err(io::Error::other("expected Herdr's Developer ID signature (dev.herdr.core, team 2W9652Q7QR)"))
+    Err(io::Error::other("expected a trusted Developer ID signature for dev.herdr.core"))
 }
 
 struct Link {
@@ -416,6 +429,18 @@ mod tests {
     fn live_paths_include_this_process() {
         let paths = live_executables().unwrap();
         assert!(paths.contains(&std::env::current_exe().unwrap().canonicalize().unwrap()));
+    }
+
+    #[test]
+    fn fork_release_requirement_uses_only_a_valid_team_id() {
+        assert_eq!(signing_requirement(None), REQUIREMENT);
+        assert_eq!(signing_requirement(Some("bad-team")), REQUIREMENT);
+        let requirement = signing_requirement(Some("AB12CD34EF"));
+        assert!(requirement.contains("2W9652Q7QR"));
+        assert!(requirement.contains("certificate leaf[subject.OU] = \"AB12CD34EF\""));
+        assert!(requirement.contains("certificate leaf[field.1.2.840.113635.100.6.1.13] exists"));
+        let output = Command::new("/usr/bin/csreq").args(["-r", &requirement, "-t"]).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
     }
 
     #[test]

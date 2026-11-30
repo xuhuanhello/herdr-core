@@ -1,3 +1,4 @@
+# Personal fork changes: accept fork releases from GitHub.
 # Installs herdr-core (hc) on Windows, or updates it:
 #
 #   powershell -c "irm https://releases.herdr.dev/core/install.ps1 | iex"

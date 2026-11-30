@@ -1,4 +1,5 @@
 #!/bin/sh
+# Personal fork changes: accept fork releases from GitHub.
 # Installs herdr-core (hc), or updates it:
 #
 #   curl -fsSL https://releases.herdr.dev/core/install.sh | sh
