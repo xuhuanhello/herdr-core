@@ -1,5 +1,7 @@
 # Herdr fork macOS release signing and notarization
 
+<!-- Personal fork changes: document the GitHub release environment and first signed upgrade. -->
+
 This checklist is for the App and Core forks maintained by `xuhuanhello`.
 Both projects build with Cargo. Xcode supplies the signing certificate and
 command-line tools used by the packaging workflows.
