@@ -79,7 +79,8 @@ def publish():
             "--notes", (
                 "This is an unofficial build from the xuhuanhello fork of [Herdr Core](https://github.com/herdrdev/herdr-core).\n\n"
                 f"Windows x64 and Apple Silicon Core from [`{commit[:7]}`]({repo_url}/commit/{commit}). "
-                f"[Build run]({repo_url}/actions/runs/{os.environ['GITHUB_RUN_ID']})"
+                f"[Build run]({repo_url}/actions/runs/{os.environ['GITHUB_RUN_ID']}) · "
+                f"[Installation and first signed upgrade]({repo_url}#updating-and-migrating)"
             ),
         ))
     gh("release", "upload", tag, *(str(path) for path in files), "--repo", repo, "--clobber")
