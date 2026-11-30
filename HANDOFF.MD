@@ -17,3 +17,4 @@
 - The fork's default-branch release uses the five Apple credentials in [macOS signing](distribution/macos-signing.md) in the GitHub `release` environment. Restrict that environment to the default branch. Use the same signing team as the App fork and keep the identifier `dev.herdr.core` stable.
 - The macOS release notarizes both the bundle and the standalone executable before packing the archive. The first Developer ID release can require reauthorizing the bundle, and existing terminals keep their original holder during the transition.
 - Use the same `APPLE_TEAM_ID` in both release environments. The release uses the value to verify the signed Core bundle. Use the fork installer for the first signed transition and verify it over an older ad hoc install.
+- GitHub canceled the first signed Core build before it acquired a `macos-26` runner. The fork uses upstream's `macos-15` Apple Silicon image with the same signing, notarization, and release checks.
