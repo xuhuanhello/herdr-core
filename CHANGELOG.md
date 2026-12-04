@@ -1,5 +1,12 @@
 # herdr-core changelog
 
+## [0.1.24] - 2026-12-03
+
+### Fixed
+- `hc read` recovers full-screen history on both sides of tall inline images and explains gaps in JSON output. ([upstream change](https://github.com/herdrdev/herdr-core/commit/81a2cb67))
+- A terminal shown in multiple viewers answers each Kitty graphics command once. ([upstream change](https://github.com/herdrdev/herdr-core/commit/bcd1a97))
+- Disconnecting while waiting for a terminal cancels the wait, leaving later callers able to receive their notifications. ([upstream change](https://github.com/herdrdev/herdr-core/commit/53ff0d0))
+
 ## [0.1.23] - 2026-11-30
 
 ### New
