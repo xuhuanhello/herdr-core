@@ -18,3 +18,7 @@
 - The macOS release notarizes both the bundle and the standalone executable before packing the archive. The first Developer ID release can require reauthorizing the bundle, and existing terminals keep their original holder during the transition.
 - Use the same `APPLE_TEAM_ID` in both release environments. The release uses the value to verify the signed Core bundle. Use the fork installer for the first signed transition and verify it over an older ad hoc install.
 - GitHub canceled the first signed Core build before it acquired a `macos-26` runner. The fork uses upstream's `macos-15` Apple Silicon image with the same signing, notarization, and release checks.
+
+## Terminal backports in 0.1.24
+
+- Keep the OpenRPC schema and `hc --skill` in sync with the new `hc read` completeness reason. Regenerate the schema when bumping the Core version so its `info.version` matches `hc schema`. The `stitch`, `viewer_activity`, and `m7` tests cover the image and disconnected-wait regressions in isolated sessions.
