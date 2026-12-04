@@ -22,3 +22,4 @@
 ## Terminal backports in 0.1.24
 
 - Keep the OpenRPC schema and `hc --skill` in sync with the new `hc read` completeness reason. Regenerate the schema when bumping the Core version so its `info.version` matches `hc schema`. The `stitch`, `viewer_activity`, and `m7` tests cover the image and disconnected-wait regressions in isolated sessions.
+- The remote Windows installer test uses a fixture URL ending in `/releases`, so place its manifest under `download/fork-v<version>` like the fork's real releases.
