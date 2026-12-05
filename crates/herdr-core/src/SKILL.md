@@ -218,6 +218,7 @@ New Windows terminals refresh user/system environment settings, including PATH.
 ```sh
 hc run --on vps --cwd /srv/app cargo test    # returns vps/t3; use that full address
 hc run --bg --on vps --cwd /srv/app cargo build
+hc ls --on vps                          # terminal addresses like vps/t7
 hc exec --on vps --cwd /srv/app git diff    # short command, exact output, no terminal
 hc file read --on vps /srv/app/src/x.rs --offset 200 --limit 100
 hc file edit --on vps /srv/app/src/x.rs --old 'exact text' --new 'replacement'
