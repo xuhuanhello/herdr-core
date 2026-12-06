@@ -83,7 +83,7 @@ Keep doing useful work while children work. When you need their results:
 
 ```sh
 hc wait --children all             # until none is working, or a message interrupts
-hc wait --children any             # next child's news or a message to you
+hc wait --children any             # news, a message, or no working children
 ```
 
 Never sleep or poll to wait for anything hc runs: `hc wait <t>` (it stops
