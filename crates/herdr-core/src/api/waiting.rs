@@ -146,7 +146,7 @@ pub(super) async fn wait_children_everywhere(
         st.machines.iter().filter(|m| ids.contains(&m.id)).cloned().collect()
     };
     let Some(parent) = parent.filter(|_| !afar.is_empty()) else {
-        return wait_children(core, p, mode, timeout, false).await;
+        return wait_children(core, p, mode, timeout).await;
     };
     let listen = p.caller.as_deref() == Some(address.as_str());
     let mut sides = tokio::task::JoinSet::new();
@@ -158,7 +158,7 @@ pub(super) async fn wait_children_everywhere(
         caller: p.caller.clone(),
     };
     let (c, m) = (core.clone(), mode.to_string());
-    sides.spawn(async move { wait_children(&c, &local, &m, timeout, true).await });
+    sides.spawn(async move { wait_children(&c, &local, &m, timeout).await });
     for machine in afar {
         let params = json!({
             "terminal": format!("{}/{}", core.info.id, crate::terminals::address(parent)),
@@ -236,13 +236,11 @@ pub(super) async fn wait_children_everywhere(
 /// (for the parent itself: news it hasn't seen, even from before the wait), or
 /// a message typed into the waiting parent (it sits in its queue until this
 /// call ends). With no news or message, `any` ends with an empty list when none is working.
-/// `others`: the aggregate wait listens for parent messages and combines each machine's result.
 pub(super) async fn wait_children(
     core: &Arc<Core>,
     p: &WaitParams,
     mode: &str,
     timeout: Duration,
-    others: bool,
 ) -> Result<WaitResult, RpcError> {
     if p.output.is_some() {
         return Err(RpcError::invalid_params("children waits take no output; wait on one terminal for that"));

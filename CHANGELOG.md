@@ -1,5 +1,19 @@
 # herdr-core changelog
 
+## [0.1.25] - 2026-12-11
+
+### New
+- List a single machine's terminals with `hc ls --on`. ([upstream change](https://github.com/herdrdev/herdr-core/commit/f35a668))
+- Compatible viewers see who controls the terminal size and keep the last size when a viewer disconnects. ([upstream changes](https://github.com/herdrdev/herdr-core/commit/469c7c3), [detach fix](https://github.com/herdrdev/herdr-core/commit/659a754))
+
+### Fixed
+- New terminals use the login environment when an app or agent starts a stopped core. ([upstream change](https://github.com/herdrdev/herdr-core/commit/c0a21b9))
+- Terminals that print heavily leave other terminals responsive, including during core handover. (#577, thanks @ogulcancelik)
+- A waited `hc run --rm` keeps its output and exit code until the command returns. ([upstream change](https://github.com/herdrdev/herdr-core/commit/9333532))
+- `hc wait --children any` returns when there is no new message or active child. ([upstream change](https://github.com/herdrdev/herdr-core/commit/23bae62))
+- Remote status timestamps stay accurate, and reconnect notices stay out of scrollback. (#350, #356, thanks @archit15singh)
+- Full-screen programs receive their image and terminal status replies in the correct order. (#551, thanks @raphaelchinchilla)
+
 ## [0.1.24] - 2026-12-03
 
 ### Fixed
