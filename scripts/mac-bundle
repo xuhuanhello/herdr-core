@@ -1,11 +1,14 @@
 #!/bin/sh
 # Assemble before signing; the same metadata is embedded in the executable.
 set -eu
-bin=${1:?usage: mac-bundle herdr-core output.app}
-app=${2:?usage: mac-bundle herdr-core output.app}
+bin=${1:?usage: mac-bundle herdr-core output.app [version]}
+app=${2:?usage: mac-bundle herdr-core output.app [version]}
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-version=$("$bin" --version)
-version=${version#hc }
+version=${3:-}
+if [ -z "$version" ]; then
+    version=$("$bin" --version)
+    version=${version#hc }
+fi
 mkdir -p "$app/Contents/MacOS"
 cp "$bin" "$app/Contents/MacOS/herdr-core"
 chmod 755 "$app/Contents/MacOS/herdr-core"
