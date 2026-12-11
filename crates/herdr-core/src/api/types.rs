@@ -230,7 +230,7 @@ pub struct RunParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// Initial size before the program starts. Omitted: the configured
-    /// headless size (default 200 columns by 120 rows). Later viewers resize normally.
+    /// headless size (default 200 columns by 120 rows). Viewer claims set later sizes.
     #[arg(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<InitialSize>,
@@ -322,6 +322,10 @@ pub struct ListParams {
     #[arg(long)]
     #[serde(default)]
     pub all: bool,
+    /// List terminals on another machine (see `hc machine ls`).
+    #[arg(long, value_name = "MACHINE")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
     /// Only terminals carrying all of these labels (repeatable).
     #[arg(long = "label", value_name = "K=V")]
     #[serde(default, with = "label_map")]
@@ -331,7 +335,8 @@ pub struct ListParams {
 
 #[derive(Serialize, JsonSchema)]
 pub struct ListResult {
-    /// This machine's terminals, then each connected machine's (`machine/t7`).
+    /// The requested machine's terminals (`machine/t7`), or this machine's
+    /// terminals followed by each connected machine's.
     #[schemars(with = "Vec<Public>")]
     pub terminals: Vec<serde_json::Value>,
     /// Finished terminals left out (see `all`).
@@ -408,6 +413,10 @@ pub struct AttachParams {
     #[arg(skip)]
     #[serde(default)]
     pub resize_notifications: bool,
+    /// Understands ordered SIZE_CONTROL before paint and for live updates.
+    #[arg(skip)]
+    #[serde(default)]
+    pub size_control: bool,
     /// Scrollback lines to show first (main screen only).
     #[arg(long, default_value_t = 0)]
     #[serde(default)]
@@ -421,7 +430,7 @@ pub struct AttachParams {
     #[arg(skip)]
     #[serde(default)]
     pub display: crate::viewers::Display,
-    /// Back after a dropped line: sets the size only once active again.
+    /// Join passively. With no leader, take control only if the grid matches or has never been set.
     #[arg(skip)]
     #[serde(default)]
     pub resumed: bool,
@@ -442,6 +451,8 @@ pub struct AttachResult {
     pub resize_notifications: bool,
     /// The entire attach path accepts AUTOMATIC_INPUT (kind 6). Absent means use DATA.
     pub automatic_input: bool,
+    /// The entire attach path supports ordered SIZE_CONTROL (kind 7).
+    pub size_control: bool,
 }
 
 #[derive(clap::Args, Serialize, Deserialize, JsonSchema, Default)]
@@ -529,12 +540,13 @@ pub struct SendResult {
 pub struct WaitParams {
     /// The terminal; with `children`, whose children (default: the caller).
     pub terminal: Option<String>,
-    /// Wait on children instead: all = until none is working, any = next news or a message to you.
+    /// Wait on children. Use all until none is working, or any for news or a message to you.
     ///
     /// `all`: until none of the children is working (one that hasn't reported
     /// yet counts as working). `any`: the parent's unseen news (a turn ended, it
-    /// blocked, it hit an error, it exited), else the next child to stop working; for the parent
-    /// itself, also a message typed into it while it worked (reason `message`).
+    /// blocked, it hit an error, it exited), else the next child to stop working.
+    /// For the parent itself, a message typed into it while it worked also ends the wait
+    /// (reason `message`). With no news, message, or working child, `any` returns immediately.
     /// A child with a sent launch task counts as working until its turn advances
     /// past delivery, or it reports done, blocked, error, or exits. Startup idle
     /// does not complete that task in either mode. Without a launch task, idle

@@ -22,6 +22,7 @@ pub const FEATURES: &[&str] = &[
     "shell",
     "resize_notifications",
     "automatic_input",
+    "size_control",
     "restart_environment",
     "put_chunks",
 ];
@@ -38,7 +39,7 @@ use put::*;
 pub use put::{begin_read, forget_puts};
 mod waiting;
 use run::*;
-pub(crate) use run::{child_env, not_stopping, tail, terminal_env};
+pub(crate) use run::{child_env, not_stopping, tail, terminal_env, terminal_identity};
 pub use types::*;
 use waiting::*;
 
@@ -86,8 +87,8 @@ methods! { Ctx<'_>;
         "Templates by name and description, so you can pick a role without knowing its command.",
         errors [];
     "terminal.list" => terminal_list, ListParams => ListResult,
-        "Live terminals (all with `all`), optionally filtered by labels.",
-        errors [];
+        "Live terminals (all with `all`), optionally filtered by labels or scoped to one machine.",
+        errors ["invalid_params", "machine_unknown", "unavailable", "needs_update", "denied"];
     "terminal.get" => terminal_get, TerminalParams => Public,
         "One terminal's facts, live or finished.",
         errors ["not_found", "machine_unknown"];
@@ -289,7 +290,7 @@ async fn terminal_list(core: Ctx<'_>, p: ListParams) -> Result<ListResult, RpcEr
         let hidden = if p.all { 0 } else { matching.iter().filter(|t| !t.is_live()).count() };
         let terminals: Vec<serde_json::Value> =
             matching.into_iter().filter(|t| p.all || t.is_live()).cloned().map(|t| json!(Public(t))).collect();
-        let machines = if afar { Vec::new() } else { st.machines.clone() };
+        let machines = if afar || p.on.is_some() { Vec::new() } else { st.machines.clone() };
         (terminals, hidden, machines)
     };
     // Each machine at once, each given a moment: a slow one never holds up the list.
@@ -470,6 +471,7 @@ async fn terminal_attach(core: Ctx<'_>, p: AttachParams) -> Result<AttachResult,
     let req = crate::viewers::AttachRequest {
         observe: p.observe,
         resize_notifications: p.resize_notifications,
+        size_control: p.size_control,
         history: p.history,
         size: (p.cols, p.rows),
         display: p.display,
@@ -479,7 +481,8 @@ async fn terminal_attach(core: Ctx<'_>, p: AttachParams) -> Result<AttachResult,
     Ok(AttachResult {
         channel,
         terminal: Public(record(core, id)?),
-        resize_notifications: p.observe && p.resize_notifications,
+        resize_notifications: p.observe && p.resize_notifications && !p.size_control,
+        size_control: p.size_control,
         automatic_input: true,
     })
 }

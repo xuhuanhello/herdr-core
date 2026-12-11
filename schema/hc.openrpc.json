@@ -17,6 +17,10 @@
             "description": "True only when the entire path sends RESIZE before replacement paints.\nFalse or absent means the observer must track size changes separately.",
             "type": "boolean"
           },
+          "size_control": {
+            "description": "The entire attach path supports ordered SIZE_CONTROL (kind 7).",
+            "type": "boolean"
+          },
           "terminal": {
             "$ref": "#/components/schemas/Terminal"
           }
@@ -25,7 +29,8 @@
           "channel",
           "terminal",
           "resize_notifications",
-          "automatic_input"
+          "automatic_input",
+          "size_control"
         ],
         "type": "object"
       },
@@ -481,7 +486,7 @@
             "type": "array"
           },
           "terminals": {
-            "description": "This machine's terminals, then each connected machine's (`machine/t7`).",
+            "description": "The requested machine's terminals (`machine/t7`), or this machine's\nterminals followed by each connected machine's.",
             "items": {
               "$ref": "#/components/schemas/Terminal"
             },
@@ -1560,7 +1565,7 @@
       "name": "Apache-2.0"
     },
     "title": "herdr-core",
-    "version": "0.1.24"
+    "version": "0.1.25"
   },
   "methods": [
     {
@@ -1964,7 +1969,7 @@
           }
         },
         {
-          "description": "Initial size before the program starts. Omitted: the configured\nheadless size (default 200 columns by 120 rows). Later viewers resize normally.",
+          "description": "Initial size before the program starts. Omitted: the configured\nheadless size (default 200 columns by 120 rows). Viewer claims set later sizes.",
           "name": "size",
           "required": false,
           "schema": {
@@ -1976,7 +1981,7 @@
                 "type": "null"
               }
             ],
-            "description": "Initial size before the program starts. Omitted: the configured\nheadless size (default 200 columns by 120 rows). Later viewers resize normally."
+            "description": "Initial size before the program starts. Omitted: the configured\nheadless size (default 200 columns by 120 rows). Viewer claims set later sizes."
           }
         },
         {
@@ -2024,8 +2029,44 @@
       }
     },
     {
-      "description": "Live terminals (all with `all`), optionally filtered by labels.",
-      "errors": [],
+      "description": "Live terminals (all with `all`), optionally filtered by labels or scoped to one machine.",
+      "errors": [
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "machine_unknown"
+          },
+          "message": "machine_unknown"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "unavailable"
+          },
+          "message": "unavailable"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "needs_update"
+          },
+          "message": "needs_update"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "denied"
+          },
+          "message": "denied"
+        }
+      ],
       "name": "terminal.list",
       "paramStructure": "by-name",
       "params": [
@@ -2050,6 +2091,18 @@
             "default": {},
             "description": "Only terminals carrying all of these labels (repeatable).",
             "type": "object"
+          }
+        },
+        {
+          "description": "List terminals on another machine (see `hc machine ls`).",
+          "name": "on",
+          "required": false,
+          "schema": {
+            "description": "List terminals on another machine (see `hc machine ls`).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       ],
@@ -2524,12 +2577,12 @@
           }
         },
         {
-          "description": "Back after a dropped line: sets the size only once active again.",
+          "description": "Join passively. With no leader, take control only if the grid matches or has never been set.",
           "name": "resumed",
           "required": false,
           "schema": {
             "default": false,
-            "description": "Back after a dropped line: sets the size only once active again.",
+            "description": "Join passively. With no leader, take control only if the grid matches or has never been set.",
             "type": "boolean"
           }
         },
@@ -2541,6 +2594,16 @@
             "maximum": 65535,
             "minimum": 0,
             "type": "integer"
+          }
+        },
+        {
+          "description": "Understands ordered SIZE_CONTROL before paint and for live updates.",
+          "name": "size_control",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Understands ordered SIZE_CONTROL before paint and for live updates.",
+            "type": "boolean"
           }
         },
         {
@@ -2779,7 +2842,7 @@
           }
         },
         {
-          "description": "Wait on children instead: all = until none is working, any = next news or a message to you.\n\n`all`: until none of the children is working (one that hasn't reported\nyet counts as working). `any`: the parent's unseen news (a turn ended, it\nblocked, it hit an error, it exited), else the next child to stop working; for the parent\nitself, also a message typed into it while it worked (reason `message`).\nA child with a sent launch task counts as working until its turn advances\npast delivery, or it reports done, blocked, error, or exits. Startup idle\ndoes not complete that task in either mode. Without a launch task, idle\nstill counts as stopped.",
+          "description": "Wait on children. Use all until none is working, or any for news or a message to you.\n\n`all`: until none of the children is working (one that hasn't reported\nyet counts as working). `any`: the parent's unseen news (a turn ended, it\nblocked, it hit an error, it exited), else the next child to stop working.\nFor the parent itself, a message typed into it while it worked also ends the wait\n(reason `message`). With no news, message, or working child, `any` returns immediately.\nA child with a sent launch task counts as working until its turn advances\npast delivery, or it reports done, blocked, error, or exits. Startup idle\ndoes not complete that task in either mode. Without a launch task, idle\nstill counts as stopped.",
           "name": "children",
           "required": false,
           "schema": {
@@ -2791,7 +2854,7 @@
                 "type": "null"
               }
             ],
-            "description": "Wait on children instead: all = until none is working, any = next news or a message to you.\n\n`all`: until none of the children is working (one that hasn't reported\nyet counts as working). `any`: the parent's unseen news (a turn ended, it\nblocked, it hit an error, it exited), else the next child to stop working; for the parent\nitself, also a message typed into it while it worked (reason `message`).\nA child with a sent launch task counts as working until its turn advances\npast delivery, or it reports done, blocked, error, or exits. Startup idle\ndoes not complete that task in either mode. Without a launch task, idle\nstill counts as stopped."
+            "description": "Wait on children. Use all until none is working, or any for news or a message to you.\n\n`all`: until none of the children is working (one that hasn't reported\nyet counts as working). `any`: the parent's unseen news (a turn ended, it\nblocked, it hit an error, it exited), else the next child to stop working.\nFor the parent itself, a message typed into it while it worked also ends the wait\n(reason `message`). With no news, message, or working child, `any` returns immediately.\nA child with a sent launch task counts as working until its turn advances\npast delivery, or it reports done, blocked, error, or exits. Startup idle\ndoes not complete that task in either mode. Without a launch task, idle\nstill counts as stopped."
           }
         },
         {

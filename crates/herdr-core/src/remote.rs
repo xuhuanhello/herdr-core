@@ -20,8 +20,17 @@ use tokio::sync::{mpsc, oneshot};
 
 /// A viewer here that a stream there goes to: its connection and channel.
 type Sink = (Arc<Conn>, u32);
-/// A pending reply, its stream sink and whether resize support is required.
-type Waiting = (oneshot::Sender<Value>, Option<(Sink, bool)>);
+
+struct Stream {
+    sink: Sink,
+    /// The last grid forwarded to a size-following viewer.
+    remote_cols: Option<u16>,
+    size_control: bool,
+}
+
+/// A pending reply, its stream sink and any size feature required on resume.
+type StreamSink = (Sink, Option<&'static str>);
+type Waiting = (oneshot::Sender<Value>, Option<StreamSink>);
 
 mod put;
 mod run;
@@ -29,7 +38,7 @@ mod viewers;
 use run::forward_once;
 #[cfg(test)]
 use viewers::automatic_input;
-use viewers::{RESIZE_LOST, negotiate_resize, reattach};
+use viewers::{RESIZE_LOST, SIZE_CONTROL_LOST, negotiate_size, reattach};
 pub use viewers::{Relayed, attach, conn_gone, relay_in};
 
 #[cfg(test)]
@@ -45,7 +54,7 @@ pub struct Line {
     frames: mpsc::UnboundedSender<Vec<u8>>,
     pending: Mutex<HashMap<u64, Waiting>>,
     /// Stream channel there -> the viewer here.
-    streams: Mutex<HashMap<u32, Sink>>,
+    streams: Mutex<HashMap<u32, Stream>>,
     next: AtomicU64,
     /// The events subscription that keeps this machine's mirror: its call id,
     /// then its channel, and a line of events not yet whole.
@@ -84,15 +93,19 @@ impl Line {
     /// A reply to one of our calls: to whoever waits for it.
     fn take_reply(&self, mut reply: Value) {
         let Some((waiter, sink)) = reply["id"].as_u64().and_then(|id| lock(&self.pending).remove(&id)) else { return };
-        if let (Some((sink, require_resize)), Some(there)) = (sink, reply["result"]["channel"].as_u64()) {
-            if require_resize && reply["result"]["resize_notifications"] != true {
+        if let (Some((sink, required)), Some(there)) = (sink, reply["result"]["channel"].as_u64()) {
+            let supported =
+                |feature: &str| self.features.iter().any(|f| f == feature) && reply["result"][feature] == true;
+            if let Some(feature) = required.filter(|feature| !supported(feature)) {
+                let reason = if feature == "size_control" { SIZE_CONTROL_LOST } else { RESIZE_LOST };
                 let _ = self.frames.send(wire::encode(there as u32, wire::CLOSE, b""));
                 reply = crate::rpc::response(
                     reply["id"].clone(),
-                    Err(RpcError::new("unavailable", RESIZE_LOST, "attach again")),
+                    Err(RpcError::new("unavailable", reason, "attach again")),
                 );
             } else {
-                lock(&self.streams).insert(there as u32, sink);
+                lock(&self.streams)
+                    .insert(there as u32, Stream { sink, remote_cols: None, size_control: supported("size_control") });
             }
         }
         let _ = waiter.send(reply);
@@ -120,7 +133,7 @@ impl Line {
         machine: &str,
         method: &str,
         params: Value,
-        sink: Option<(Sink, bool)>,
+        sink: Option<StreamSink>,
         deadline: Duration,
     ) -> Result<Value, RpcError> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
@@ -427,20 +440,28 @@ async fn hold(core: &Arc<Core>, m: &Machine, mut d: crate::machines::Dialed) {
                 let _ = line.frames.send(wire::encode(there, wire::CREDIT, &(payload.len() as u32).to_le_bytes()));
             }
             (there, wire::DATA) => {
-                if let Some((conn, here)) = lock(&line.streams).get(&there) {
+                if let Some(Stream { sink: (conn, here), .. }) = lock(&line.streams).get(&there) {
                     conn.with(|out| {
                         out.data(*here, &payload);
                     });
                 }
             }
-            (there, wire::RESIZE) if payload.len() == 4 => {
-                if let Some((conn, here)) = lock(&line.streams).get(&there) {
-                    conn.with(|out| out.ordered_resize(*here, &payload));
+            (there, wire::RESIZE | wire::SIZE_CONTROL)
+                if (kind == wire::RESIZE && payload.len() == 4)
+                    || (kind == wire::SIZE_CONTROL && payload.len() == 5) =>
+            {
+                if let Some(stream) = lock(&line.streams).get_mut(&there)
+                    && (kind == wire::SIZE_CONTROL) == stream.size_control
+                {
+                    stream.remote_cols = Some(u16::from_le_bytes([payload[0], payload[1]]));
+                    let (conn, here) = &stream.sink;
+                    conn.with(|out| out.size_marker(*here, kind, &payload));
                 }
             }
             (there, wire::CLOSE) => {
-                if let Some((conn, here)) = lock(&line.streams).remove(&there) {
-                    core.lock().relayed.remove(&(conn_key(&conn), here));
+                let mut st = core.lock();
+                if let Some(Stream { sink: (conn, here), .. }) = lock(&line.streams).remove(&there) {
+                    st.relayed.remove(&(conn_key(&conn), here));
                     conn.with(|out| out.finish(here, &payload));
                 }
             }
@@ -461,8 +482,21 @@ async fn hold(core: &Arc<Core>, m: &Machine, mut d: crate::machines::Dialed) {
     line.close();
     // Viewers here hear that the line is gone and stay open; the programs keep
     // running there, and the viewers get them back with the line.
-    let notice = lost_notice(&m.name);
-    for (_, (conn, here)) in lock(&line.streams).drain() {
+    let streams = std::mem::take(&mut *lock(&line.streams));
+    for Stream { sink: (conn, here), remote_cols, .. } in streams.into_values() {
+        let cols = remote_cols
+            .map(u64::from)
+            .or_else(|| {
+                core.lock()
+                    .relayed
+                    .get(&(conn_key(&conn), here))
+                    .filter(|viewer| {
+                        viewer.params["resize_notifications"] != true && viewer.params["size_control"] != true
+                    })
+                    .and_then(|viewer| viewer.params["cols"].as_u64())
+            })
+            .unwrap_or(1);
+        let notice = lost_notice(&m.name, cols);
         conn.with(|out| {
             out.data(here, notice.as_bytes());
         });
@@ -473,8 +507,11 @@ async fn hold(core: &Arc<Core>, m: &Machine, mut d: crate::machines::Dialed) {
 }
 
 /// CAN first: the line may have dropped mid-sequence, which would swallow this.
-fn lost_notice(machine: &str) -> String {
-    format!("\x18\r\n[line to {machine} lost; reconnecting...]\r\n")
+fn lost_notice(machine: &str, cols: u64) -> String {
+    // Machine names are ASCII, so each byte of the notice takes one cell.
+    let full = format!("[line to {machine} lost; reconnecting...]");
+    let text = [full.as_str(), "[line lost]", "lost"].into_iter().find(|s| s.len() as u64 <= cols).unwrap_or("!");
+    format!("\x18\r\x1b[0m\x1b[2K{text}")
 }
 
 /// A machine's terminals now (after a connect, or after it says we missed
@@ -586,7 +623,13 @@ fn apply(record: &mut Value, kind: &str, data: &Value) {
             set(record, &["reason", "exit_code", "signal", "finished_ms"]);
             record.as_object_mut().map(|r| r.remove("foreground"));
         }
-        "status" => set(record, &["status", "records", "reported"]),
+        "status" => {
+            set(record, &["status", "records", "reported"]);
+            // Older cores omit the timestamp. Keep the last one they supplied in a full record.
+            if let Some(status_ms) = data.get("status_ms") {
+                record["status_ms"] = status_ms.clone();
+            }
+        }
         "turn" => set(record, &["turn"]),
         "title" => set(record, &["title"]),
         "labels" => set(record, &["labels"]),
@@ -693,7 +736,7 @@ pub fn from_peer(core: &Core, conn: Option<&Arc<Conn>>, mut params: Value) -> Va
     let st = core.lock();
     let key = conn_key(conn);
     let Some((id, (_, line))) = st.peer_lines.iter().find(|(_, (k, _))| *k == key) else { return params };
-    negotiate_resize(line, &mut params);
+    negotiate_size(line, &mut params);
     if let (Some(rest), Some(peer)) =
         (params["caller"].as_str().and_then(|c| c.strip_prefix(&format!("{id}/"))), st.peers.get(id))
     {
@@ -846,7 +889,14 @@ pub fn route(core: &Core, method: &str, params: &Value) -> Result<Option<(To, Va
     let mut params = params.clone();
     let to = if matches!(
         method,
-        "terminal.run" | "machine.exec" | "file.read" | "file.write" | "file.edit" | "doc.get" | "doc.set"
+        "terminal.run"
+            | "terminal.list"
+            | "machine.exec"
+            | "file.read"
+            | "file.write"
+            | "file.edit"
+            | "doc.get"
+            | "doc.set"
     ) {
         let Some(on) = params["on"].as_str().map(String::from) else { return Ok(None) };
         params.as_object_mut().map(|p| p.remove("on"));

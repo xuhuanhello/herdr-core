@@ -4,6 +4,7 @@ mod common;
 
 use common::framed::Viewer;
 use common::*;
+use herdr_core::wire;
 use serde_json::{Value, json};
 
 /// A local core with `rohan` added (reconnects within 200 ms in tests).
@@ -264,6 +265,37 @@ fn a_big_answer_on_a_slow_link_is_not_mistaken_for_a_frozen_machine() {
 
 fn addresses(list: &Value) -> Vec<String> {
     list["terminals"].as_array().unwrap().iter().map(|t| t["address"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn lists_only_the_requested_machine() {
+    let (rohan, s) = with_rohan();
+    run(&s, &["--name", "local", "sleep", "100"]);
+    let live = run(&rohan, &["--name", "remote", "sleep", "100"]);
+    let finished = run(&rohan, &["--label", "kind=job", "true"]);
+    rohan.json(&["wait", &finished]);
+    let live = format!("rohan/{live}");
+    let finished = format!("rohan/{finished}");
+
+    let list = s.json(&["ls", "--on", "rohan"]);
+    assert_eq!(addresses(&list), [live.as_str()]);
+    assert_eq!(list["hidden_finished"], 1);
+    assert_eq!(get(&s, &live)["name"], "remote");
+
+    let list = s.json(&["ls", "--on", "rohan", "--all", "--label", "kind=job"]);
+    assert_eq!(addresses(&list), [finished.as_str()]);
+
+    let table = s.hc(&["ls", "--all", "--on", "rohan", "--table"]);
+    assert!(table.status.success(), "{}", String::from_utf8_lossy(&table.stderr));
+    let table = String::from_utf8(table.stdout).unwrap();
+    assert!(table.contains(&live) && table.contains(&finished) && !table.contains("local"), "{table}");
+}
+
+#[test]
+fn listing_an_unknown_machine_reports_the_routing_error() {
+    let s = Session::new();
+    let (_, error) = s.err(&["ls", "--on", "missing"]);
+    assert_eq!(error["error"]["kind"], "machine_unknown");
 }
 
 #[test]
@@ -543,6 +575,8 @@ fn waiting_on_children_counts_the_ones_on_other_machines() {
     };
     let still = wait("all", "0.5");
     assert_eq!((&still["ended"], &still["children"][0]["terminal"]), (&json!(false), &json!(child)), "{still}");
+    let still = wait("any", "0.5");
+    assert_eq!((&still["reason"], &still["children"][0]["terminal"]), (&json!("timeout"), &json!(child)), "{still}");
 
     touch(&s, "go");
     let any = wait("any", "10");
@@ -553,6 +587,12 @@ fn waiting_on_children_counts_the_ones_on_other_machines() {
     );
     let all = wait("all", "10");
     assert_eq!((&all["ended"], &all["children"][0]["status"]), (&json!(true), &json!("idle")), "{all}");
+    let any = wait("any", "0.5");
+    assert_eq!(
+        (&any["ended"], &any["reason"], &any["children"]),
+        (&json!(true), &json!("children"), &json!([])),
+        "{any}"
+    );
 }
 
 #[test]
@@ -588,7 +628,7 @@ fn next_params(conn: &mut Conn, pick: impl Fn(&Value) -> bool) -> Value {
 
 #[test]
 fn events_cover_terminals_on_other_machines() {
-    let (_rohan, s) = with_rohan();
+    let (rohan, s) = with_rohan();
     let mut all = s.connect();
     all.call(1, "events.subscribe", json!({}));
     let t = run(&s, &["--on", "rohan", "sh", "-c", &script(&s, "r state=working; w go; r state=idle; sleep 100")]);
@@ -605,6 +645,9 @@ fn events_cover_terminals_on_other_machines() {
     let snap = one.call(1, "events.subscribe", json!({"terminal": t}));
     let terminals = snap["result"]["terminals"].as_array().unwrap().clone();
     assert_eq!((terminals.len(), &terminals[0]["status"]["state"]), (1, &json!("idle")), "{snap}");
+    let remote_time = get(&rohan, t.split_once('/').unwrap().1)["status_ms"].clone();
+    assert!(remote_time.is_u64(), "{remote_time}");
+    assert_eq!(terminals[0]["status_ms"], remote_time, "snapshot must use the machine's status timestamp");
     s.json(&["kill", &t]);
     next_params(&mut one, |e| e["type"] == "finished" && e["terminal"] == t.as_str());
 }
@@ -656,17 +699,17 @@ fn attaching_to_a_terminal_on_another_machine() {
     let (rohan, s) = with_rohan();
     let t = run(&s, &["--on", "rohan", "sh", "-c", "echo ready; read l; echo got-$l; read l"]);
     let size = |s: &Session, t: &str| (get(s, t)["cols"].as_u64(), get(s, t)["rows"].as_u64());
-    let headless = size(&rohan, "t1");
 
     let mut v = Viewer::attach(&s, &t, 100, 30, json!({}));
     v.shows("ready");
     assert_eq!(size(&rohan, "t1"), (Some(100), Some(30)), "the viewer's size reaches the program there");
     v.typed(b"hi\r");
     v.shows("got-hi");
-    drop(v);
-    wait_until("rohan's viewer gone", || size(&rohan, "t1") == headless);
-
-    let mut v = Viewer::attach(&s, &t, 80, 24, json!({}));
+    v.conn.send(v.channel, wire::CLOSE, b"");
+    v.until("the relay closed", |v| v.closed.is_some());
+    let mut v = Viewer::attach(&s, &t, 80, 24, json!({"size_control": true, "resumed": true}));
+    v.shows("got-hi");
+    assert_eq!((v.leads, v.screen.size()), (Some(false), (100, 30)));
     v.typed(b"bye\r");
     v.until("the end", |v| v.closed.is_some());
 }
@@ -678,12 +721,12 @@ fn remote_observer_receives_grid_and_paint_including_after_reconnect() {
     let (rohan, s) = with_rohan();
     let t = run(&s, &["--on", "rohan", "sh", "-c", "echo retained; exec sleep 100"]);
     wait_until("retained", || text(&rohan, "t1").contains("retained"));
-    let _leader = Viewer::attach(&rohan, "t1", 80, 24, json!({}));
-    let mut observer = Viewer::attach(&s, &t, 40, 10, json!({"observe": true, "resize_notifications": true}));
-    let mut check = |cols: u16, rows: u16| {
+    let mut leader = Viewer::attach(&rohan, "t1", 12, 24, json!({}));
+    let mut observer = Viewer::attach(&s, &t, 11, 10, json!({"observe": true, "resize_notifications": true}));
+    let check = |observer: &mut Viewer, cols: u16, rows: u16| {
         let mut frames: Vec<_> = observer.conn.stash.drain(..).collect();
         let until = std::time::Instant::now() + Duration::from_secs(5);
-        let mut screen = ghostty_vt::Terminal::new(cols, rows, 1 << 20);
+        observer.screen = ghostty_vt::Terminal::new(cols, rows, 1 << 20);
         let mut sized = false;
         loop {
             for (ch, kind, payload) in frames.drain(..) {
@@ -694,10 +737,10 @@ fn remote_observer_receives_grid_and_paint_including_after_reconnect() {
                     assert_eq!(payload, [cols.to_le_bytes(), rows.to_le_bytes()].concat());
                     sized = true;
                 } else if kind == wire::DATA && sized {
-                    screen.write(&payload);
+                    observer.screen.write(&payload);
                 }
             }
-            if sized && screen.plain_text().contains("retained") {
+            if sized && observer.text().contains("retained") {
                 break;
             }
             assert!(std::time::Instant::now() < until, "missing remote grid or paint");
@@ -706,15 +749,18 @@ fn remote_observer_receives_grid_and_paint_including_after_reconnect() {
             }
         }
     };
-    check(80, 24);
+    check(&mut observer, 12, 24);
+    leader.conn.send(leader.channel, wire::RESIZE, &[80, 0, 24, 0]);
+    check(&mut observer, 80, 24);
     std::fs::write(s.root.join("down"), "").unwrap();
     rohan.json(&["server", "restart"]);
     wait_until("remote disconnected", || s.json(&["machine", "ls"])["machines"][0]["state"] == "unreachable");
+    observer.shows("[line to rohan lost; reconnecting...]");
     let mut leader = Viewer::attach(&rohan, "t1", 90, 30, json!({}));
     std::fs::remove_file(s.root.join("down")).unwrap();
-    check(90, 30);
+    check(&mut observer, 90, 30);
     leader.conn.send(leader.channel, wire::RESIZE, &[100, 0, 40, 0]);
-    check(100, 40);
+    check(&mut observer, 100, 40);
 }
 
 #[test]
@@ -725,6 +771,33 @@ fn a_viewer_there_keeps_up_past_one_window_of_output() {
     v.typed(b"go\r");
     v.shows("all-done");
     assert!(v.received > herdr_core::wire::WINDOW, "more than a stream starts with");
+}
+
+#[test]
+fn reconnect_preserves_a_viewers_scrollback() {
+    let (rohan, s) = with_rohan();
+    let script = r"echo ready; read l; printf '\033[2J\033[Htop-row\nsecond-row\nthird-row\nfourth-row\nbottom-row'; exec sleep 100";
+    let t = run(&s, &["--on", "rohan", "sh", "-c", script]);
+    let mut viewer = Viewer::attach(&s, &t, 12, 5, json!({}));
+    viewer.shows("ready");
+    viewer.typed(b"start\r");
+    viewer.shows("bottom-row");
+    let before = viewer.text();
+    assert_eq!(before.matches("top-row").count(), 1, "{before:?}");
+
+    let down = s.root.join("down");
+    std::fs::write(&down, "").unwrap();
+    rohan.hc(&["server", "restart"]);
+    wait_until("rohan unreachable", || s.json(&["machine", "ls"])["machines"][0]["state"] == "unreachable");
+    viewer.shows("[line lost]");
+    assert_eq!(viewer.text(), before.replace("bottom-row", "[line lost]"));
+    let notice_end = viewer.raw.len();
+
+    std::fs::remove_file(down).unwrap();
+    viewer.until("the screen replays", |v| String::from_utf8_lossy(&v.raw[notice_end..]).contains("bottom-row"));
+    let after = viewer.text();
+    eprintln!("Before reconnect: {before:?}\nAfter reconnect: {after:?}");
+    assert_eq!(after, before, "the reconnect must not add the old screen or notice to history");
 }
 
 #[test]
@@ -787,7 +860,7 @@ fn a_viewer_back_after_a_dropped_line_does_not_take_the_size() {
     std::fs::write(s.root.join("down"), "").unwrap();
     rohan.hc(&["server", "restart"]);
     wait_until("rohan unreachable", || s.json(&["machine", "ls"])["machines"][0]["state"] == "unreachable");
-    let here = Viewer::attach(&rohan, "t1", 80, 24, json!({}));
+    let mut here = Viewer::attach(&rohan, "t1", 80, 24, json!({}));
     assert_eq!(size("t1"), (80, 24));
     std::fs::remove_file(s.root.join("down")).unwrap();
     wait_until("rohan back", || s.json(&["machine", "ls"])["machines"][0]["state"] == "connected");
@@ -795,8 +868,11 @@ fn a_viewer_back_after_a_dropped_line_does_not_take_the_size() {
     away.shows("MARK-back"); // reattached there
     assert_eq!(size("t1"), (80, 24), "coming back is not activity");
 
-    drop(here);
-    wait_until("the one left leads, at its latest size", || size("t1") == (120, 40));
+    here.conn.send(here.channel, wire::CLOSE, b"");
+    here.until("the far-end viewer detached", |v| v.closed.is_some());
+    assert_eq!(size("t1"), (80, 24), "leaving keeps the last grid");
+    away.conn.send(away.channel, wire::FOCUS, &[1]);
+    wait_until("focus claims the preferred grid", || size("t1") == (120, 40));
 }
 
 #[test]
