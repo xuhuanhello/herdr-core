@@ -13,6 +13,7 @@
 - `hc wait --children any` returns when there is no new message or active child. ([upstream change](https://github.com/herdrdev/herdr-core/commit/23bae62))
 - Remote status timestamps stay accurate, and reconnect notices stay out of scrollback. (#350, #356, thanks @archit15singh)
 - Full-screen programs receive their image and terminal status replies in the correct order. (#551, thanks @raphaelchinchilla)
+- Updated the JSON parser to address RustSec security advisories 2026-0649, 2026-0650, and 2026-0659.
 
 ## [0.1.24] - 2026-12-03
 
